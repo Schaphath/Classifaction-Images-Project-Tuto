@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  # BACKEND : API 
+  api:
+    build:
+      context: .
+      dockerfile: ./Api/Dockerfile
+      target: runtime
+    image: fruits_classifier_api:v1.0
+    container_name: fruits_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - TF_CPP_MIN_LOG_LEVEL=2
+      - TF_ENABLE_ONEDNN_OPTS=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 3G    
+        reservations:
+          memory: 1G
+
+
+  # FRONTEND : Interface Web
+  streamlit:
+    build:
+      context: .
+      dockerfile: ./Interface/Dockerfile
+      target: runtime
+    image: fruits_classifier_app:v1.0
+    container_name: fruits_classifier
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://api:8000/predict
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy  
+    deploy:
+      resources:
+        limits:
+          memory: 500M    
+        reservations:
+          memory: 256M

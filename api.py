@@ -1,0 +1,115 @@
+import io
+import numpy as np
+import tensorflow as tf
+from PIL import Image
+from pathlib import Path
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from pydantic import BaseModel
+from typing import List
+
+# 1. Configuration des chemins et variables globales
+_HERE = Path(__file__).resolve().parent
+MODEL_PATH = _HERE /"Models_Save"/"Image_classify.keras"
+
+IMG_HEIGHT = 180
+IMG_WIDTH = 180
+
+DATA_CAT = [
+    "apple", "banana", "beetroot", "bell pepper", "cabbage",
+    "capsicum", "carrot", "cauliflower", "chilli pepper", "corn",
+    "cucumber", "eggplant", "garlic", "ginger", "grapes",
+    "jalepeno", "kiwi", "lemon", "lettuce", "mango",
+    "onion", "orange", "paprika", "pear", "peas",
+    "pineapple", "pomegranate", "potato", "raddish", "soy beans",
+    "spinach", "sweetcorn", "sweetpotato", "tomato", "turnip",
+    "watermelon"
+]
+
+# 2. Initialisation de l'API FastAPI
+app = FastAPI(
+    title="Fruits & Vegetables Classification API",
+    description="API de Deep Learning pour la reconnaissance de fruits et légumes en supermarché.",
+    version="1.0.0"
+)
+
+# 3. Chargement du modèle au démarrage de l'API
+model = None
+
+@app.on_event("startup")
+def load_model_on_startup():
+    global model
+    if not MODEL_PATH.exists():
+        raise RuntimeError(f"Le fichier du modèle est introuvable à l'emplacement : {MODEL_PATH}")
+    
+    # Chargement du modèle Keras
+    model = tf.keras.models.load_model(str(MODEL_PATH))
+    print("Modèle de classification chargé avec succès !")
+
+
+# 4. Schéma de réponse pour documenter proprement l'API
+class PredictionDetail(BaseModel):
+    label: str
+    probability: float
+
+class PredictResponse(BaseModel):
+    prediction: str
+    confidence: float
+    top_3: List[PredictionDetail]
+
+
+# 5. Point d'entrée pour la vérification de l'état de l'API (Healthcheck)
+@app.get("/", tags=["Health"])
+def health_check():
+    return {"status": "healthy", "model_loaded": model is not None}
+
+
+# 6. Point d'entrée principal : La prédiction d'image
+@app.post("/predict", response_model=PredictResponse, tags=["Machine Learning"])
+async def predict(file: UploadFile = File(...)):
+    # Vérification du format du fichier envoyé
+    if file.content_type not in ["image/jpeg", "image/png", "image/jpg", "image/webp", "image/bmp"]:
+        raise HTTPException(status_code=400, detail="Format d'image non supporté. Fournir un fichier JPG, PNG, WEBP ou BMP.")
+
+    try:
+        # Lire les octets du fichier et ouvrir l'image avec Pillow
+        image_bytes = await file.read()
+        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        
+        # Prétraitement de l'image (Strictement identique à l'entraînement)
+        image_resized = image.resize((IMG_WIDTH, IMG_HEIGHT))
+        img_array = tf.keras.utils.img_to_array(image_resized)
+        
+        # !!! SÉCURITÉ NORMALISATION !!!
+        # Si ton modèle a été entraîné avec des pixels entre 0 et 1, décommente la ligne ci-dessous :
+        # img_array = img_array / 255.0
+        
+        img_batch = tf.expand_dims(img_array, axis=0)  # Forme requise : (1, 180, 180, 3)
+
+        # Inférence (Prédiction)
+        predictions = model.predict(img_batch, verbose=0)
+        
+        # !!! SÉCURITÉ ACTIVATION !!!
+        # Si ta dernière couche inclut déjà un 'softmax', utilise : score = predictions[0]
+        score = tf.nn.softmax(predictions[0]).numpy()
+
+        # Extraction des résultats majeurs
+        best_idx = np.argmax(score)
+        predicted_label = DATA_CAT[best_idx].capitalize()
+        confidence = float(score[best_idx]) * 100
+
+        # Top 3 des prédictions
+        top3_indices = np.argsort(score)[::-1][:3]
+        top_3_list = [
+            PredictionDetail(label=DATA_CAT[idx].capitalize(), probability=round(float(score[idx]) * 100, 2))
+            for idx in top3_indices
+        ]
+
+        # Retourner la réponse structurée
+        return PredictResponse(
+            prediction=predicted_label,
+            confidence=round(confidence, 2),
+            top_3=top_3_list
+        )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur lors du traitement de l'image : {str(e)}")

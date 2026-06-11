@@ -1,0 +1,12 @@
+fastapi
+python-multipart
+Pillow
+numpy
+pydantic
+tensorflow
+streamlit 
+
+
+
+ 
+ 
