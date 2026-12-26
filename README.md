@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-2.18-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white)
-![Keras](https://img.shields.io/badge/Keras-2.18-D00000?style=for-the-badge&logo=keras&logoColor=white)
+![Keras](https://img.shields.io/badge/Keras-3-D00000?style=for-the-badge&logo=keras&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.42-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
@@ -16,7 +16,15 @@
 Dans un supermarché, la pesée et la caisse des produits frais (fruits et légumes) reposent souvent sur la saisie manuelle d'un code ou la recherche dans de longs menus. Cela peut ralentir le passage en caisse et générer des erreurs. L'objectif de ce projet est de simplifier et d'accélérer ce processus en développant une application intelligente capable de reconnaître instantanément un fruit à partir d'une simple image (photo prise par une caméra à la caisse ou sur la balance).
 
 ### Les Données
-Pour apprendre à l'ordinateur à "voir" et à différencier les produits, nous utilisons une base de données contenant plusieurs milliers d'images de chaque fruit commercialisé dans le supermarché. Ces images intègrent différentes conditions (variations de lumière, angles de vue, maturité du fruit) pour garantir la fiabilité de l'application sur le terrain.
+Nous utilisons le jeu public [Fruits and Vegetables Image Recognition](https://www.kaggle.com/datasets/kritikseth/fruit-and-vegetable-image-recognition) (Kaggle) : 36 classes et environ 100 images par classe.
+
+Dans ce jeu, presque toutes les images de validation et de test sont aussi dans l'entraînement. `src/prepare_data.py` retire ces doublons pour que l'évaluation porte sur des images jamais vues :
+
+| Jeu | Images d'origine | Après nettoyage |
+|---|---|---|
+| Entraînement | 3 115 | 2 313 |
+| Validation | 351 | 257 (tirées de l'entraînement) |
+| Test | 359 | 359 |
 
 ### La Technologie
 Nous construisons un modèle de vision par ordinateur basé sur le Deep Learning (apprentissage profond), une technologie d'intelligence artificielle particulièrement performante pour l'analyse d'images.
@@ -24,7 +32,20 @@ Nous construisons un modèle de vision par ordinateur basé sur le Deep Learning
 Les Outils : Pour concevoir et entraîner cette IA, nous utilisons TensorFlow et Keras, deux des technologies open-source les plus reconnues et robustes du marché.
 
 ### Du Laboratoire au déploiement
-Une fois que l'IA a appris à identifier les fruits avec un excellent taux de précision, le projet ne s'arrête pas là : Le modèle est intégré dans une application concrète, "packagée" de manière moderne (via un conteneur Docker), puis déployée sur le Cloud. Cela permet à n'importe quel système de caisse ou application mobile de l'utiliser en temps réel.
+Le modèle est intégré dans une application concrète, "packagée" de manière moderne (via un conteneur Docker), prête à être déployée sur le Cloud. Cela permettrait à n'importe quel système de caisse ou application mobile de l'utiliser en temps réel.
+
+### Résultats
+
+Mesurés sur les 359 images de test, absentes de l'entraînement :
+
+| Modèle | Bonne réponse | Bonne réponse dans le top 3 |
+|---|---|---|
+| Réseau du notebook, entraîné de zéro | 28 % | 60 % |
+| **MobileNetV2 préentraîné (en service)** | **86 %** | **95 %** |
+
+Sur la validation (257 images), MobileNetV2 atteint 80 %. Une partie des erreurs vient de classes presque identiques : `corn` / `sweetcorn` et `bell pepper` / `capsicum` / `paprika`.
+
+Le notebook affiche 96 % en validation, mais ses images de validation étaient aussi dans l'entraînement : ce score ne reflète pas les performances réelles.
 
 ---
 
@@ -43,7 +64,7 @@ L'utilisateur charge une image (JPG, PNG, WEBP, BMP), l'interface communique ave
 
 | Rôle | Composant | Technologie |
 |---|---|---|
-| **IA & Core** | Framework de Deep Learning | TensorFlow 2.15 / Keras |
+| **IA & Core** | Framework de Deep Learning | TensorFlow 2.18 / Keras 3 |
 | **Backend** | Serveur d'API REST | FastAPI & Uvicorn |
 | **Frontend** | Interface Utilisateur | Streamlit |
 | **DevOps** | Conteneurisation & Orchestration | Docker & Docker Compose |
@@ -56,28 +77,45 @@ L'utilisateur charge une image (JPG, PNG, WEBP, BMP), l'interface communique ave
 
 **1. Cloner le projet**
 
-- git clone [https://github.com/Schaphath/Images-Classification-Tensorflow-Keras-Tuto.git](https://github.com/Schaphath/Images-Classification-Tensorflow-Keras-Tuto.git)
+- git clone [https://github.com/Schaphath/Classifaction-Images-Project-Tuto.git](https://github.com/Schaphath/Classifaction-Images-Project-Tuto.git)
 
-- cd Images-Classification-Tensorflow-Keras-Tuto
-
-
-**2. Build l'image Docker**
-
-- docker build -t fruits-vegetables-classifier .
+- cd Classifaction-Images-Project-Tuto
 
 
-**3. Lancer le conteneur**
+**2. Ajouter le modèle**
 
-- docker-compose up -d
+Le modèle entraîné n'est pas versionné dans Git. Placez-le ici avant de démarrer (sans lui, l'API ne démarre pas) :
+
+- `Models_Save/Image_classify.keras`
+
+Pour le produire, voir « Réentraîner le modèle » ci-dessous.
+
+**3. Construire et lancer les conteneurs**
+
+- docker compose up -d --build
+
+Le premier démarrage peut prendre plusieurs minutes, le temps de charger TensorFlow.
+
 ---
 
 **4. Ouvrir l'application**
 
 - Rendez-vous sur : [http://localhost:8501](http://localhost:8501)
 
-**Arrêter le conteneur**
+**Arrêter les conteneurs**
 
-- docker-compose down
+- docker compose down
+
+---
+
+### Réentraîner le modèle
+
+1. Télécharger le jeu Kaggle et l'extraire dans `Fruits_Vegetables/` (sous-dossiers `train`, `validation` et `test`).
+2. Installer les dépendances avec Python 3.11 : `pip install -r requirements.txt`
+3. Préparer les images : `python src/prepare_data.py`
+4. Entraîner et évaluer : `python src/train.py` (MobileNetV2) ou `python src/train.py --model cnn` (réseau du notebook)
+
+Le modèle et ses mesures (`metrics.json`) sont écrits dans `Models_Save/`. Le modèle en place n'est remplacé que si le nouveau est au moins aussi précis sur la validation.
 
 ---
 

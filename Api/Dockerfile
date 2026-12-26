@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Copie du fichier des dépendances spécifique à l'API
-COPY requirements.txt .
+COPY Api/requirements.txt ./requirements.txt
 
 # Installation des packages
 RUN pip install --upgrade pip && \
@@ -32,9 +32,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Packages Python pré-installés depuis le builder
 COPY --from=builder /install/packages /usr/local
 
-# Copie du code de l'API et du dossier contenant le modèle
+# Copie du code de l'API. Le modèle n'est pas dans l'image : il est monté
+# dans /app/Models_Save (voir docker-compose.yml)
 COPY api.py .
-COPY Models_Save/ ./models_save/
 
 # Sécurisation des permissions pour l'utilisateur non-root
 RUN chown -R apiuser:apiuser /app
@@ -51,7 +51,7 @@ ENV PYTHONUNBUFFERED=1 \
 EXPOSE 8000
 
 # Vérification de l'état de l'API 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
     CMD curl -f http://localhost:8000/ || exit 1
 
 # Lancer API

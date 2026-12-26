@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # BACKEND : API 
   api:
@@ -15,12 +13,14 @@ services:
     environment:
       - TF_CPP_MIN_LOG_LEVEL=2
       - TF_ENABLE_ONEDNN_OPTS=1
+    volumes:
+      - ./Models_Save:/app/Models_Save:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/"]
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 300s
     deploy:
       resources:
         limits:

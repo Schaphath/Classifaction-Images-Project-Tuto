@@ -1,12 +1,4 @@
-fastapi
-python-multipart
-Pillow
-numpy
-pydantic
-tensorflow
-streamlit 
-
-
-
- 
- 
+# Installation locale complète (API + interface).
+# Chaque image Docker n'installe que son propre fichier.
+-r Api/requirements.txt
+-r Interface/requirements.txt

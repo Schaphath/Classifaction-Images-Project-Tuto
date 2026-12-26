@@ -3,15 +3,8 @@ FROM python:3.11-slim AS builder
 
 WORKDIR /install
 
-# Dépendances système nécessaires
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential \
-        libgl1 \
-        libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/*
-
 # Copie et installation des dépendances
-COPY requirements.txt .
+COPY Interface/requirements.txt ./requirements.txt
 
 RUN pip install --upgrade pip && \
     pip install --prefix=/install/packages --no-cache-dir -r requirements.txt
@@ -26,8 +19,6 @@ WORKDIR /app
 
 # Dépendances runtime 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libgl1 \
-        libglib2.0-0 \
         curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -35,13 +26,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /install/packages /usr/local
 
 # Copie du code de l'application
-COPY app.py .
+COPY Interface/app.py .
 
 # Configuration Streamlit pour la production
 RUN mkdir -p /home/appuser/.streamlit && chown -R appuser:appuser /home/appuser
 
 # Copie de la configuration 
-COPY streamlit-config.toml /home/appuser/.streamlit/config.toml
+COPY Streamlit-Config.TOML /home/appuser/.streamlit/config.toml
 
 # Donner la propriété du dossier /app à l'utilisateur non-root
 RUN chown -R appuser:appuser /app
