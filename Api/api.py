@@ -3,14 +3,16 @@ import json
 import logging
 import os
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List
 
 import numpy as np
 import tensorflow as tf
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from PIL import Image
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel
 
 # 1. Configuration des chemins et variables globales
@@ -35,7 +37,20 @@ DATA_CAT = [
     "watermelon"
 ]
 
-# 2. Chargement du modèle, au démarrage puis à chaque nouvelle version publiée
+# 2. Métriques lues par Prometheus
+REQUESTS = Counter("predict_requests_total", "Requêtes de prédiction", ["status"])
+LATENCY = Histogram("predict_latency_seconds", "Durée des requêtes de prédiction")
+PREDICTIONS = Counter("predictions_total", "Prédictions par classe", ["label"])
+CONFIDENCE = Histogram("prediction_confidence", "Confiance de la classe prédite",
+                       buckets=[i / 10 for i in range(1, 11)])
+MODEL_INFO = Gauge("model_info", "Version du modèle en service", ["version"])
+MODEL_ACCURACY = Gauge("model_test_accuracy", "Précision sur le test du modèle en service")
+RELOAD_FAILED = Gauge("model_reload_failed", "1 si le dernier modèle publié n'a pas pu être chargé")
+for status in ("200", "400", "500"):
+    REQUESTS.labels(status)  # séries présentes dès le démarrage
+
+
+# 3. Chargement du modèle, au démarrage puis à chaque nouvelle version publiée
 logger = logging.getLogger("uvicorn.error")
 model = None
 model_version = None
@@ -61,6 +76,9 @@ def load_model():
     compiled(tf.zeros(signature[0].shape))
 
     model, model_version, loaded_stamp = compiled, str(metadata.get("version", "inconnue")), stamp
+    MODEL_INFO.clear()
+    MODEL_INFO.labels(model_version).set(1)
+    MODEL_ACCURACY.set(metadata.get("test_accuracy", float("nan")))
     logger.info("Modèle chargé, version %s", model_version)
 
 def reload_if_published():
@@ -68,8 +86,10 @@ def reload_if_published():
         return
     try:
         load_model()
+        RELOAD_FAILED.set(0)
     except Exception:
         # Le modèle précédent reste en service
+        RELOAD_FAILED.set(1)
         logger.exception("Nouveau modèle illisible, version %s conservée", model_version)
 
 @asynccontextmanager
@@ -86,7 +106,7 @@ async def lifespan(app):
     stop.set()
 
 
-# 3. Initialisation de l'API FastAPI
+# 4. Initialisation de l'API FastAPI
 app = FastAPI(
     title="Fruits & Vegetables Classification API",
     description="API de fruits et légumes",
@@ -94,8 +114,22 @@ app = FastAPI(
     lifespan=lifespan
     )
 
+@app.middleware("http")
+async def observe_predictions(request: Request, call_next):
+    """Compte et chronomètre les requêtes de prédiction."""
+    if request.url.path != "/predict":
+        return await call_next(request)
+    start, status = time.perf_counter(), 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        REQUESTS.labels(str(status)).inc()
+        LATENCY.observe(time.perf_counter() - start)
 
-# 4. Schéma de réponse pour documenter proprement l'API
+
+# 5. Schéma de réponse pour documenter proprement l'API
 class PredictionDetail(BaseModel):
     label: str
     probability: float
@@ -106,13 +140,17 @@ class PredictResponse(BaseModel):
     top_3: List[PredictionDetail]
 
 
-# 5. Points d'entrée pour la vérification de l'état de l'API
+# 6. Points d'entrée pour la vérification de l'état de l'API et les métriques
 @app.get("/", tags=["Health"])
 def health_check():
     return {"status": "healthy", "model_loaded": model is not None, "model_version": model_version}
 
+@app.get("/metrics", tags=["Health"])
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
-# 6. Point d'entrée principal : La prédiction d'image
+
+# 7. Point d'entrée principal : La prédiction d'image
 @app.post("/predict", response_model=PredictResponse, tags=["Machine Learning"])
 def predict(file: UploadFile = File(...)):
     # Vérification du format du fichier envoyé
@@ -155,6 +193,9 @@ def predict(file: UploadFile = File(...)):
             PredictionDetail(label=DATA_CAT[idx].capitalize(), probability=round(float(score[idx]) * 100, 2))
             for idx in top3_indices
         ]
+
+        PREDICTIONS.labels(DATA_CAT[best_idx]).inc()
+        CONFIDENCE.observe(float(score[best_idx]))
 
         # Retourner la réponse structurée
         return PredictResponse(
