@@ -1,4 +1,11 @@
 .ipynb_checkpoints/
 .venv/
-.dockerignore
 __pycache__/
+
+# Données et modèles : trop volumineux pour Git
+Fruits_Vegetables/
+Models_Save/
+
+# Secrets et configuration locale
+.env
+monitoring/alertmanager/slack_webhook
