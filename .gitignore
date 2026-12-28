@@ -7,4 +7,5 @@ Fruits_Vegetables/
 Models_Save/
 
 # Secrets et configuration locale
+.env
 monitoring/alertmanager/slack_webhook

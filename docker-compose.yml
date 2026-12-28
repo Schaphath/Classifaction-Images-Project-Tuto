@@ -136,8 +136,27 @@ services:
         limits:
           memory: 100M
 
+  grafana:
+    image: grafana/grafana:13.4.1
+    container_name: fruits_grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    deploy:
+      resources:
+        limits:
+          memory: 500M
+
 
 volumes:
   mlflow_data:
   keras_cache:
   prometheus_data:
+  grafana_data:
