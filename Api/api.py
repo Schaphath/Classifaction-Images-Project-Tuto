@@ -44,8 +44,12 @@ def load_model_on_startup():
     if not MODEL_PATH.exists():
         raise RuntimeError(f"Le fichier du modèle est introuvable à l'emplacement : {MODEL_PATH}")
     
-    # Chargement du modèle Keras
-    model = tf.keras.models.load_model(str(MODEL_PATH))
+    # Compilation du réseau, faite ici pour ne pas ralentir la première requête
+    keras_model = tf.keras.models.load_model(str(MODEL_PATH))
+    signature = [tf.TensorSpec((1, IMG_HEIGHT, IMG_WIDTH, 3), tf.float32)]
+    compiled = tf.function(lambda batch: keras_model(batch, training=False), input_signature=signature)
+    compiled(tf.zeros(signature[0].shape))
+    model = compiled
     print("Modèle de classification chargé avec succès !")
 
 
@@ -68,7 +72,7 @@ def health_check():
 
 # 6. Point d'entrée principal : La prédiction d'image
 @app.post("/predict", response_model=PredictResponse, tags=["Machine Learning"])
-async def predict(file: UploadFile = File(...)):
+def predict(file: UploadFile = File(...)):
     # Vérification du format du fichier envoyé
     if file.content_type not in ["image/jpeg", "image/png", "image/jpg", "image/webp", "image/bmp"]:
         raise HTTPException(status_code=400, detail="Format d'image non supporté. Fournir un fichier JPG, PNG, WEBP ou BMP.")
@@ -77,7 +81,7 @@ async def predict(file: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail="Image trop volumineuse (10 Mo maximum).")
 
     # Lire les octets du fichier et ouvrir l'image avec Pillow
-    image_bytes = await file.read()
+    image_bytes = file.file.read()
     try:
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     except Exception:
@@ -96,7 +100,7 @@ async def predict(file: UploadFile = File(...)):
         img_batch = tf.expand_dims(img_array, axis=0)  # Forme requise : (1, 180, 180, 3)
 
         # Inférence (Prédiction)
-        predictions = model.predict(img_batch, verbose=0)
+        predictions = model(img_batch)
         
         # !!! SÉCURITÉ ACTIVATION !!!
         # Si ta dernière couche inclut déjà un 'softmax', utilise : score = predictions[0]
