@@ -1,0 +1,54 @@
+groups:
+  - name: service
+    rules:
+      - alert: ApiIndisponible
+        expr: up{job="api"} == 0
+        for: 5m  # au-delà du temps de démarrage normal
+        labels:
+          severity: critical
+        annotations:
+          summary: "L'API ne répond plus depuis 5 minutes"
+          action: "Voir les journaux : docker compose logs api"
+
+      - alert: TauxErreurEleve
+        expr: >
+          sum(rate(predict_requests_total{status=~"5.."}[5m]))
+          / sum(rate(predict_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} des prédictions échouent"
+          action: "Voir les journaux : docker compose logs api"
+
+      - alert: LatenceElevee
+        expr: histogram_quantile(0.95, sum by (le) (rate(predict_latency_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "5 % des prédictions prennent plus de {{ $value | humanizeDuration }}"
+          action: "Vérifier la charge et la mémoire de la machine"
+
+  - name: modele
+    rules:
+      - alert: ConfianceFaible
+        expr: >
+          sum(increase(prediction_confidence_sum[1h]))
+          / sum(increase(prediction_confidence_count[1h])) < 0.7
+          and sum(increase(prediction_confidence_count[1h])) >= 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Confiance moyenne de {{ $value | humanizePercentage }} sur une heure"
+          action: "Les images ont peut-être changé : les examiner, puis décider d'un réentraînement"
+
+      - alert: RechargementModeleEchoue
+        expr: model_reload_failed == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Le dernier modèle publié est illisible, l'ancien reste en service"
+          action: "Republier une version valide avec src/promote.py --version N"

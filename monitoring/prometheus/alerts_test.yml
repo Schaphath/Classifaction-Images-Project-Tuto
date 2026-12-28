@@ -1,0 +1,75 @@
+# Tests des alertes : promtool test rules alerts_test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: API en panne
+    interval: 1m
+    input_series:
+      - series: up{job="api"}
+        values: "1 0x10"
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ApiIndisponible", alertstate="firing"}) or vector(0)
+        eval_time: 5m
+        exp_samples: [{labels: "{}", value: 0}]
+      - expr: count(ALERTS{alertname="ApiIndisponible", alertstate="firing"}) or vector(0)
+        eval_time: 7m
+        exp_samples: [{labels: "{}", value: 1}]
+
+  - name: 10 % d'erreurs et latence élevée
+    interval: 1m
+    input_series:
+      - series: predict_requests_total{status="200"}
+        values: "0+90x30"
+      - series: predict_requests_total{status="500"}
+        values: "0+10x30"
+      - series: predict_latency_seconds_bucket{le="2.5"}
+        values: "0+0x30"
+      - series: predict_latency_seconds_bucket{le="5"}
+        values: "0+100x30"
+      - series: predict_latency_seconds_bucket{le="+Inf"}
+        values: "0+100x30"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{alertname="TauxErreurEleve"}', value: 1}
+          - {labels: '{alertname="LatenceElevee"}', value: 1}
+
+  - name: confiance faible sur un volume suffisant
+    interval: 1m
+    input_series:
+      - series: prediction_confidence_sum
+        values: "0+0.5x90"
+      - series: prediction_confidence_count
+        values: "0+1x90"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 80m
+        exp_samples: [{labels: '{alertname="ConfianceFaible"}', value: 1}]
+
+  - name: confiance normale
+    interval: 1m
+    input_series:
+      - series: prediction_confidence_sum
+        values: "0+0.9x90"
+      - series: prediction_confidence_count
+        values: "0+1x90"
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 80m
+        exp_samples: []
+
+  - name: trop peu de prédictions pour conclure
+    interval: 1m
+    input_series:
+      - series: prediction_confidence_sum
+        values: "0+0.05x90"
+      - series: prediction_confidence_count
+        values: "0+0.1x90"
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 80m
+        exp_samples: []
