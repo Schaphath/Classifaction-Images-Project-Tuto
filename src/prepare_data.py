@@ -1,6 +1,6 @@
 """Prépare les images de Fruits_Vegetables/ pour l'entraînement.
 
-- applique le même prétraitement que api.py (Pillow, RGB, 180 x 180) ;
+- applique le même prétraitement que Api/api.py (Pillow, RGB, 180 x 180) ;
 - retire de train les images présentes en validation ou en test (dans le jeu
   Kaggle, presque toutes le sont) et les répétitions ;
 - garde le test d'origine et tire une nouvelle validation dans train, car la

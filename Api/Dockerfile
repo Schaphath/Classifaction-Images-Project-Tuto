@@ -34,7 +34,7 @@ COPY --from=builder /install/packages /usr/local
 
 # Copie du code de l'API. Le modèle n'est pas dans l'image : il est monté
 # dans /app/Models_Save (voir docker-compose.yml)
-COPY api.py .
+COPY Api/api.py .
 
 # Sécurisation des permissions pour l'utilisateur non-root
 RUN chown -R apiuser:apiuser /app
@@ -42,7 +42,8 @@ RUN chown -R apiuser:apiuser /app
 USER apiuser
 
 # Variables d'environnement pour optimiser Python et TensorFlow sur CPU
-ENV PYTHONUNBUFFERED=1 \
+ENV MODEL_DIR=/app/Models_Save \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     TF_CPP_MIN_LOG_LEVEL=2 \
     TF_ENABLE_ONEDNN_OPTS=1

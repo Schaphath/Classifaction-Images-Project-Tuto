@@ -1,4 +1,5 @@
 import io
+import os
 import numpy as np
 import tensorflow as tf
 from PIL import Image
@@ -9,7 +10,8 @@ from typing import List
 
 # 1. Configuration des chemins et variables globales
 _HERE = Path(__file__).resolve().parent
-MODEL_PATH = _HERE /"Models_Save"/"Image_classify.keras"
+MODEL_DIR = Path(os.getenv("MODEL_DIR", _HERE.parent / "Models_Save"))
+MODEL_PATH = MODEL_DIR / "Image_classify.keras"
 
 IMG_HEIGHT = 180
 IMG_WIDTH = 180
