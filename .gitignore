@@ -5,3 +5,6 @@ __pycache__/
 # Données et modèles : trop volumineux pour Git
 Fruits_Vegetables/
 Models_Save/
+
+# Secrets et configuration locale
+monitoring/alertmanager/slack_webhook

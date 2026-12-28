@@ -123,6 +123,19 @@ services:
         limits:
           memory: 300M
 
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    container_name: fruits_alertmanager
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./monitoring/alertmanager:/etc/alertmanager:ro
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+
 
 volumes:
   mlflow_data:
