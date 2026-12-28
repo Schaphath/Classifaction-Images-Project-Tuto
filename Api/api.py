@@ -12,6 +12,7 @@ from typing import List
 _HERE = Path(__file__).resolve().parent
 MODEL_DIR = Path(os.getenv("MODEL_DIR", _HERE.parent / "Models_Save"))
 MODEL_PATH = MODEL_DIR / "Image_classify.keras"
+MAX_FILE_SIZE = 10 * 1024 * 1024
 
 IMG_HEIGHT = 180
 IMG_WIDTH = 180
@@ -71,6 +72,9 @@ async def predict(file: UploadFile = File(...)):
     # Vérification du format du fichier envoyé
     if file.content_type not in ["image/jpeg", "image/png", "image/jpg", "image/webp", "image/bmp"]:
         raise HTTPException(status_code=400, detail="Format d'image non supporté. Fournir un fichier JPG, PNG, WEBP ou BMP.")
+
+    if file.size > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="Image trop volumineuse (10 Mo maximum).")
 
     # Lire les octets du fichier et ouvrir l'image avec Pillow
     image_bytes = await file.read()
