@@ -1,4 +1,5 @@
-# Installation locale complète (API + interface).
-# Chaque image Docker n'installe que son propre fichier.
+# Installation locale complète (API, interface, entraînement).
+# Chaque image Docker n'installe que ce dont elle a besoin.
 -r Api/requirements.txt
 -r Interface/requirements.txt
+-r src/requirements.txt

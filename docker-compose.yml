@@ -57,3 +57,35 @@ services:
           memory: 500M    
         reservations:
           memory: 256M
+
+
+  # REGISTRE : suivi des entraînements et versions des modèles
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.19.0
+    container_name: fruits_mlflow
+    restart: unless-stopped
+    environment:
+      - MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false  # tâches IA générative, inutiles ici
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000 --workers 1
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts mlflow:5000,localhost:5000,127.0.0.1:5000
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+
+volumes:
+  mlflow_data:
