@@ -87,5 +87,27 @@ services:
           memory: 1G
 
 
+  # ENTRAÎNEMENT : lancé à la demande (docker compose run --rm trainer)
+  trainer:
+    profiles: ["train"]
+    build:
+      context: .
+      dockerfile: ./Api/Dockerfile
+      target: trainer
+    image: fruits_classifier_trainer:v1.0
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - GIT_PYTHON_REFRESH=quiet  # pas de Git dans l'image
+      - MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT=true  # adresse interne à Docker
+    volumes:
+      - ./Fruits_Vegetables:/work/Fruits_Vegetables
+      - ./Models_Save:/work/Models_Save
+      - keras_cache:/root/.keras
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+
 volumes:
   mlflow_data:
+  keras_cache:

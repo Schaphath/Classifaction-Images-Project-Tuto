@@ -58,3 +58,19 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
 # Lancer API
 CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
 
+
+# Etape 3 : image d'entraînement, avec les mêmes versions de librairies que l'API
+FROM runtime AS trainer
+
+USER root
+WORKDIR /work
+
+COPY src/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY src/ ./src/
+
+ENV MODEL_DIR=/work/Models_Save
+HEALTHCHECK NONE
+ENTRYPOINT ["python"]
+CMD ["src/retrain.py"]
+

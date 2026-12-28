@@ -7,7 +7,7 @@
   validation d'origine est contenue dans le test ;
 - écrit le résultat dans Fruits_Vegetables/prepared.npz.
 
-Utilisation : python src/prepare_data.py
+Appelé par src/retrain.py ; utilisable seul : python src/prepare_data.py
 """
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -66,7 +66,7 @@ def clean_split(x, y):
     }
 
 
-def main():
+def prepare():
     classes = sorted(p.name for p in (DATA_DIR / "train").iterdir() if p.is_dir())
     x, y = {}, {}
     with ProcessPoolExecutor(max_workers=3) as pool:
@@ -87,4 +87,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    prepare()
