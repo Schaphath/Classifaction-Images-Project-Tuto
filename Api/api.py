@@ -72,11 +72,15 @@ async def predict(file: UploadFile = File(...)):
     if file.content_type not in ["image/jpeg", "image/png", "image/jpg", "image/webp", "image/bmp"]:
         raise HTTPException(status_code=400, detail="Format d'image non supporté. Fournir un fichier JPG, PNG, WEBP ou BMP.")
 
+    # Lire les octets du fichier et ouvrir l'image avec Pillow
+    image_bytes = await file.read()
     try:
-        # Lire les octets du fichier et ouvrir l'image avec Pillow
-        image_bytes = await file.read()
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        
+    except Exception:
+        # Pillow lève des erreurs de types variés selon le format et le défaut
+        raise HTTPException(status_code=400, detail="Image illisible ou corrompue.")
+
+    try:
         # Prétraitement de l'image (Strictement identique à l'entraînement)
         image_resized = image.resize((IMG_WIDTH, IMG_HEIGHT))
         img_array = tf.keras.utils.img_to_array(image_resized)
