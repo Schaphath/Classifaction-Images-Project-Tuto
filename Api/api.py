@@ -31,7 +31,7 @@ DATA_CAT = [
 # 2. Initialisation de l'API FastAPI
 app = FastAPI(
     title="Fruits & Vegetables Classification API",
-    description="API de Deep Learning pour la reconnaissance de fruits et légumes en supermarché.",
+    description="API de fruits et légumes",
     version="1.0.0"
 )
 
