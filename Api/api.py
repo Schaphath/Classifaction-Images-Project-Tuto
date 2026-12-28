@@ -1,17 +1,24 @@
 import io
+import json
+import logging
 import os
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import List
+
 import numpy as np
 import tensorflow as tf
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from PIL import Image
-from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, HTTPException
 from pydantic import BaseModel
-from typing import List
 
 # 1. Configuration des chemins et variables globales
 _HERE = Path(__file__).resolve().parent
 MODEL_DIR = Path(os.getenv("MODEL_DIR", _HERE.parent / "Models_Save"))
 MODEL_PATH = MODEL_DIR / "Image_classify.keras"
+METADATA_PATH = MODEL_DIR / "metrics.json"  # version et scores, écrits par src/promote.py
+RELOAD_INTERVAL = 30  # secondes entre deux recherches d'un nouveau modèle
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
 IMG_HEIGHT = 180
@@ -28,29 +35,64 @@ DATA_CAT = [
     "watermelon"
 ]
 
-# 2. Initialisation de l'API FastAPI
+# 2. Chargement du modèle, au démarrage puis à chaque nouvelle version publiée
+logger = logging.getLogger("uvicorn.error")
+model = None
+model_version = None
+loaded_stamp = None
+
+def published_stamp():
+    return METADATA_PATH.stat().st_mtime_ns if METADATA_PATH.exists() else None
+
+def load_model():
+    global model, model_version, loaded_stamp
+    if not MODEL_PATH.exists():
+        raise RuntimeError(f"Le fichier du modèle est introuvable à l'emplacement : {MODEL_PATH}")
+
+    stamp = published_stamp()
+    metadata = json.loads(METADATA_PATH.read_text(encoding="utf-8")) if stamp else {}
+    new_model = tf.keras.models.load_model(str(MODEL_PATH))
+    if new_model.output_shape[-1] != len(DATA_CAT):
+        raise RuntimeError(f"Le modèle doit prédire {len(DATA_CAT)} classes")
+
+    # Compilation du réseau, faite ici pour ne pas ralentir la première requête
+    signature = [tf.TensorSpec((1, IMG_HEIGHT, IMG_WIDTH, 3), tf.float32)]
+    compiled = tf.function(lambda batch: new_model(batch, training=False), input_signature=signature)
+    compiled(tf.zeros(signature[0].shape))
+
+    model, model_version, loaded_stamp = compiled, str(metadata.get("version", "inconnue")), stamp
+    logger.info("Modèle chargé, version %s", model_version)
+
+def reload_if_published():
+    if published_stamp() == loaded_stamp:
+        return
+    try:
+        load_model()
+    except Exception:
+        # Le modèle précédent reste en service
+        logger.exception("Nouveau modèle illisible, version %s conservée", model_version)
+
+@asynccontextmanager
+async def lifespan(app):
+    load_model()
+    stop = threading.Event()
+
+    def watch():
+        while not stop.wait(RELOAD_INTERVAL):
+            reload_if_published()
+
+    threading.Thread(target=watch, daemon=True).start()
+    yield
+    stop.set()
+
+
+# 3. Initialisation de l'API FastAPI
 app = FastAPI(
     title="Fruits & Vegetables Classification API",
     description="API de fruits et légumes",
-    version="1.0.0"
-)
-
-# 3. Chargement du modèle au démarrage de l'API
-model = None
-
-@app.on_event("startup")
-def load_model_on_startup():
-    global model
-    if not MODEL_PATH.exists():
-        raise RuntimeError(f"Le fichier du modèle est introuvable à l'emplacement : {MODEL_PATH}")
-    
-    # Compilation du réseau, faite ici pour ne pas ralentir la première requête
-    keras_model = tf.keras.models.load_model(str(MODEL_PATH))
-    signature = [tf.TensorSpec((1, IMG_HEIGHT, IMG_WIDTH, 3), tf.float32)]
-    compiled = tf.function(lambda batch: keras_model(batch, training=False), input_signature=signature)
-    compiled(tf.zeros(signature[0].shape))
-    model = compiled
-    print("Modèle de classification chargé avec succès !")
+    version="1.0.0",
+    lifespan=lifespan
+    )
 
 
 # 4. Schéma de réponse pour documenter proprement l'API
@@ -64,10 +106,10 @@ class PredictResponse(BaseModel):
     top_3: List[PredictionDetail]
 
 
-# 5. Point d'entrée pour la vérification de l'état de l'API (Healthcheck)
+# 5. Points d'entrée pour la vérification de l'état de l'API
 @app.get("/", tags=["Health"])
 def health_check():
-    return {"status": "healthy", "model_loaded": model is not None}
+    return {"status": "healthy", "model_loaded": model is not None, "model_version": model_version}
 
 
 # 6. Point d'entrée principal : La prédiction d'image
@@ -93,17 +135,13 @@ def predict(file: UploadFile = File(...)):
         image_resized = image.resize((IMG_WIDTH, IMG_HEIGHT))
         img_array = tf.keras.utils.img_to_array(image_resized)
         
-        # !!! SÉCURITÉ NORMALISATION !!!
-        # Si ton modèle a été entraîné avec des pixels entre 0 et 1, décommente la ligne ci-dessous :
-        # img_array = img_array / 255.0
-        
+        # La normalisation des pixels est intégrée au modèle
         img_batch = tf.expand_dims(img_array, axis=0)  # Forme requise : (1, 180, 180, 3)
 
         # Inférence (Prédiction)
         predictions = model(img_batch)
         
-        # !!! SÉCURITÉ ACTIVATION !!!
-        # Si ta dernière couche inclut déjà un 'softmax', utilise : score = predictions[0]
+        # Le modèle renvoie des scores bruts : softmax pour obtenir des probabilités
         score = tf.nn.softmax(predictions[0]).numpy()
 
         # Extraction des résultats majeurs
