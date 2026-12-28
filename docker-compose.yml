@@ -108,6 +108,23 @@ services:
         condition: service_healthy
 
 
+  # MONITORING : métriques, alertes et tableaux de bord
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: fruits_prometheus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 300M
+
+
 volumes:
   mlflow_data:
   keras_cache:
+  prometheus_data:
